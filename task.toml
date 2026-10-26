@@ -1,0 +1,41 @@
+schema_version = "1.1"
+
+[task]
+name = "bidwin/auction-logic-defects"
+description = "BidWin is a reverse auction platform for construction bids whose bidding and fee logic don't actually hold up. A bid that exactly matches the current lowest bid is accepted, because the comparison used should treat a tie as not being a genuine improvement and reject it, not accept it. A 5% platform fee on a $19.99 lowest bid drops a penny because the cent conversion uses Math.floor instead of proper rounding, and floating-point representation can land just under the intended integer. A withdrawn bid keeps counting toward the current lowest bid calculation instead of being excluded once it's withdrawn, closing a job silently does nothing because the route compares a string ID against a numeric one, withdrawing a bid through the UI doesn't refresh the lowest-bid display until the page is manually reloaded even though the withdrawal succeeds on the backend, rapidly double-clicking \"Submit Bid\" posts the same bid twice, and long job titles physically overflow their fixed-height container and overlap the text below them instead of wrapping naturally."
+authors = [{ name = "Morgan Ellis" }]
+keywords = ["react", "express", "auction", "full-stack", "boundary-condition", "floating-point", "layout", "race-condition"]
+
+[metadata]
+category = "bug-fix"
+task_family = "full-stack-defect-bundle"
+source_repo = "bidwin"
+base_commit = "fae0b7c466f022cd833560cbe9af30049289876b"
+fail_to_pass_count = 7
+pass_to_pass_count = 2
+skipped_meta_files = []
+
+[verifier]
+timeout_sec = 600.0
+user = "root"
+
+[verifier.env]
+
+[agent]
+timeout_sec = 1800.0
+user = "root"
+
+[solution]
+
+[solution.env]
+
+[environment]
+build_timeout_sec = 1200.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+gpu_types = []
+allow_internet = true
+
+[environment.env]

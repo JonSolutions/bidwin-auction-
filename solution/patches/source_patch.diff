@@ -1,0 +1,94 @@
+diff --git a/backend/server.js b/backend/server.js
+index e699749..85987da 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -15,11 +15,16 @@ function findJob(id) {
+   return jobs.find((j) => j.id === id) || null;
+ }
+ 
++/**
++ * Enrich a job with its current lowest active bid and estimated
++ * platform fee, computed from its active (non-withdrawn) bids.
++ */
+ function enrichJob(job) {
+-  const amounts = job.bids.map((b) => b.amount);
++  const active = job.bids.filter((b) => !b.withdrawn);
++  const amounts = active.map((b) => b.amount);
+   const lowestBid = amounts.length > 0 ? Math.min(...amounts) : job.startingPrice;
+-  const platformFee = Math.floor(lowestBid * 0.05 * 100) / 100;
+-  return { ...job, lowestBid, platformFee, bids: job.bids.filter((b) => !b.withdrawn) };
++  const platformFee = Math.round(lowestBid * 0.05 * 100) / 100;
++  return { ...job, lowestBid, platformFee, bids: active };
+ }
+ 
+ app.get('/api/health', (req, res) => {
+@@ -42,7 +47,7 @@ app.post('/api/jobs', (req, res) => {
+ });
+ 
+ app.put('/api/jobs/:id/close', (req, res) => {
+-  const id = req.params.id;
++  const id = Number(req.params.id);
+   const job = findJob(id);
+   if (!job) {
+     return res.status(404).json({ error: `no job with id ${id}` });
+@@ -69,7 +74,10 @@ app.post('/api/jobs/:id/bids', (req, res) => {
+   const activeBids = job.bids.filter((b) => !b.withdrawn);
+   const currentLowest = activeBids.length > 0 ? Math.min(...activeBids.map((b) => b.amount)) : job.startingPrice;
+ 
+-  if (amount > currentLowest) {
++  // A reverse auction requires each new bid to be strictly lower than
++  // the current lowest -- a bid that only matches it is not an
++  // improvement and must be rejected, not accepted.
++  if (amount >= currentLowest) {
+     return res.status(400).json({ error: 'bid must be strictly lower than the current lowest bid' });
+   }
+ 
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index dc02a32..845448c 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -41,8 +41,6 @@ body {
+ }
+ 
+ .job-title {
+-  height: 28px;
+-  overflow: visible;
+   font-size: 22px;
+   font-weight: 600;
+   margin: 0;
+diff --git a/frontend/src/App.js b/frontend/src/App.js
+index de53218..965f351 100644
+--- a/frontend/src/App.js
++++ b/frontend/src/App.js
+@@ -1,11 +1,19 @@
+-import React, { useCallback, useEffect, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import * as api from './api';
+ import './App.css';
+ 
+ function JobCard({ job, bidValue, onBidChange, onClose, onBid, onWithdraw }) {
++  const isBiddingRef = useRef(false);
++
+   async function handleBidSubmit(e) {
+     e.preventDefault();
+-    await onBid(job.id);
++    if (isBiddingRef.current) return;
++    isBiddingRef.current = true;
++    try {
++      await onBid(job.id);
++    } finally {
++      isBiddingRef.current = false;
++    }
+   }
+ 
+   return (
+@@ -142,6 +150,9 @@ export default function App() {
+     setError('');
+     try {
+       await api.withdrawBid(jobId, bidId);
++      // Withdrawing a bid changes the job's lowest-bid and fee display,
++      // so the whole job list is refreshed after it.
++      await fetchJobs();
+     } catch (err) {
+       setError(err.message);
+     }
